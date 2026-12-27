@@ -22,18 +22,65 @@ jobs:
         with:
           path: app
 
-      - name: Stage Connect4 into nx.js apps
+      - name: Inspect nx.js apps & stage Connect4
+        shell: bash
         run: |
+          set -euo pipefail
+
+          echo "=== nxjs/apps directory listing ==="
+          ls -la nxjs/apps
+
           mkdir -p nxjs/apps/connect4/src
           cp app/src/main.ts nxjs/apps/connect4/src/main.ts
-          # Copy an existing example app's manifest/config as a starting point
-          cp nxjs/apps/hello-world/package.json nxjs/apps/connect4/package.json 2>/dev/null || true
 
-      - name: Install dependencies & build
+          starter_pkg=""
+          for candidate in \
+            "nxjs/apps/hello-world/package.json" \
+            "nxjs/apps/example/package.json"
+          do
+            if [ -f "$candidate" ]; then
+              starter_pkg="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$starter_pkg" ]; then
+            starter_pkg="$(find nxjs/apps -maxdepth 2 -name 'package.json' | head -n 1 || true)"
+          fi
+
+          if [ -z "$starter_pkg" ]; then
+            echo "ERROR: No starter package.json found under nxjs/apps." >&2
+            find nxjs/apps -maxdepth 3 -ls >&2 || true
+            exit 1
+          fi
+
+          echo "Using starter package.json: $starter_pkg"
+          cp "$starter_pkg" nxjs/apps/connect4/package.json
+
+      - name: Install dependencies
         working-directory: nxjs
+        run: pnpm install --frozen-lockfile
+
+      - name: Build with build.sh (with error context)
+        working-directory: nxjs
+        shell: bash
         run: |
-          pnpm install --frozen-lockfile
-          ./build.sh connect4
+          set -uo pipefail
+          log_file="$(mktemp)"
+
+          ./build.sh connect4 2>&1 | tee "$log_file"
+          rc=${PIPESTATUS[0]}
+
+          if [ "$rc" -ne 0 ]; then
+            echo "=== build.sh failed (exit code $rc) ===" >&2
+            echo "--- Last 120 lines of output ---" >&2
+            tail -n 120 "$log_file" >&2
+            echo "--- Matching error/fatal/failed lines ---" >&2
+            grep -nE '(^|[^a-zA-Z])(error|err|fatal|failed|undefined|cannot find|no such file)([^a-zA-Z]|$)' "$log_file" | tail -n 60 >&2 || true
+            echo "--- Workspace/apps tree ---" >&2
+            find apps -maxdepth 3 -ls >&2 || true
+            exit "$rc"
+          fi
 
       - name: Upload NRO artifact
         uses: actions/upload-artifact@v7

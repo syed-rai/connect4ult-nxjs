@@ -1,0 +1,45 @@
+name: Build Connect4 NRO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/tootallnate/pacman-packages:nxjs
+    steps:
+      - name: Checkout nx.js monorepo
+        uses: actions/checkout@v6
+        with:
+          repository: TooTallNate/nx.js
+          path: nxjs
+
+      - name: Checkout Connect4 app
+        uses: actions/checkout@v6
+        with:
+          path: app
+
+      - name: Stage Connect4 into nx.js apps
+        run: |
+          mkdir -p nxjs/apps/connect4/src
+          cp app/src/main.ts nxjs/apps/connect4/src/main.ts
+          # Copy an existing example app's manifest/config as a starting point
+          cp nxjs/apps/hello-world/package.json nxjs/apps/connect4/package.json 2>/dev/null || true
+
+      - name: Install dependencies & build
+        working-directory: nxjs
+        run: |
+          pnpm install --frozen-lockfile
+          ./build.sh connect4
+
+      - name: Upload NRO artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: connect4-nro
+          path: |
+            nxjs/*.nro
+            nxjs/apps/connect4/*.nro
+          if-no-files-found: error

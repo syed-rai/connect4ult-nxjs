@@ -22,6 +22,13 @@ jobs:
         with:
           path: app
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: nxjs/pnpm-lock.yaml
+
       - name: Inspect nx.js apps & stage Connect4
         shell: bash
         run: |
@@ -57,9 +64,25 @@ jobs:
           echo "Using starter package.json: $starter_pkg"
           cp "$starter_pkg" nxjs/apps/connect4/package.json
 
-      - name: Install dependencies
+      - name: Install pnpm & dependencies
         working-directory: nxjs
-        run: pnpm install --frozen-lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if ! command -v pnpm >/dev/null 2>&1; then
+            if command -v corepack >/dev/null 2>&1; then
+              corepack enable
+              corepack prepare --activate || true
+            fi
+          fi
+
+          if ! command -v pnpm >/dev/null 2>&1; then
+            npm install -g pnpm
+          fi
+
+          pnpm --version
+          pnpm install --frozen-lockfile
 
       - name: Build with build.sh (with error context)
         working-directory: nxjs
